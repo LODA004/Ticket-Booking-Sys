@@ -18,10 +18,15 @@ public class BookingManager {
         if (!isValid(request)) {
             return BookingResult.failure(BookingResult.Status.INVALID_REQUEST);
         }
-        repository.isSoldOut(request.eventId());
+        if (repository.isSoldOut(request.eventId())) {
+            return BookingResult.failure(BookingResult.Status.SOLD_OUT);
+        }
         long amount = totalAmount(request);
         try {
             String transaction = paymentGateway.processPayment(request.customerId(), amount);
+            if (transaction == null || transaction.isBlank()) {
+                return BookingResult.failure(BookingResult.Status.PAYMENT_FAILED);
+            }
             Booking booking = new Booking(request.customerId(), request.eventId(),
                     request.ticketQuantity(), amount, transaction);
             repository.saveBooking(booking);

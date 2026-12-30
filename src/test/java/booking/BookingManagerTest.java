@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.util.stream.Stream;
 import org.mockito.InOrder;
 
@@ -65,5 +67,62 @@ class BookingManagerTest {
             Arguments.of("zero price", new BookingRequest("C1", "E1", 1, 0)),
             Arguments.of("negative price", new BookingRequest("C1", "E1", 1, -1))
         );
+    }
+
+    @Test
+    void soldOutStopsBeforePayment() {
+        when(repository.isSoldOut("E1")).thenReturn(true);
+        assertEquals(new BookingResult(SOLD_OUT, null),
+                manager.book(new BookingRequest("C1", "E1", 1, 100)));
+        verify(repository).isSoldOut("E1");
+        verifyNoMoreInteractions(repository);
+        verifyNoInteractions(gateway, notifications);
+    }
+
+    @Test
+    void failedPaymentDoesNotSaveOrNotify() throws PaymentException {
+        when(repository.isSoldOut("E1")).thenReturn(false);
+        when(gateway.processPayment("C1", 7500L)).thenThrow(new PaymentException("Declined"));
+        assertEquals(new BookingResult(PAYMENT_FAILED, null),
+                manager.book(new BookingRequest("C1", "E1", 3, 2500)));
+        verify(repository).isSoldOut("E1");
+        verify(gateway).processPayment("C1", 7500L);
+        verifyNoMoreInteractions(repository, gateway);
+        verifyNoInteractions(notifications);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"  "})
+    void missingTransactionIdIsPaymentFailure(String transactionId) throws PaymentException {
+        when(repository.isSoldOut("E1")).thenReturn(false);
+        when(gateway.processPayment("C1", 100L)).thenReturn(transactionId);
+        assertEquals(new BookingResult(PAYMENT_FAILED, null),
+                manager.book(new BookingRequest("C1", "E1", 1, 100)));
+        verify(repository).isSoldOut("E1");
+        verify(gateway).processPayment("C1", 100L);
+        verifyNoMoreInteractions(repository, gateway);
+        verifyNoInteractions(notifications);
+    }
+
+    @ParameterizedTest
+    @MethodSource("validQuantityBoundaries")
+    void acceptsQuantityBoundariesAndUsesLongAmounts(int quantity, int price, long total)
+            throws PaymentException {
+        when(repository.isSoldOut("E1")).thenReturn(false);
+        when(gateway.processPayment("C1", total)).thenReturn("TX-B");
+        assertEquals(new BookingResult(SUCCESS, "TX-B"),
+                manager.book(new BookingRequest("C1", "E1", quantity, price)));
+        verify(repository).isSoldOut("E1");
+        verify(gateway).processPayment("C1", total);
+        Booking expected = new Booking("C1", "E1", quantity, total, "TX-B");
+        verify(repository).saveBooking(expected);
+        verify(notifications).sendConfirmation(expected);
+        verifyNoMoreInteractions(repository, gateway, notifications);
+    }
+
+    static Stream<Arguments> validQuantityBoundaries() {
+        return Stream.of(Arguments.of(1, 1, 1L),
+                        Arguments.of(5, Integer.MAX_VALUE, 10737418235L));
     }
 }
