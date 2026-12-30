@@ -32,15 +32,15 @@ class BookingManagerTest {
     void successfulBookingChargesSavesAndConfirmsExactlyOnce() throws PaymentException {
         BookingRequest request = new BookingRequest("C1", "E1", 3, 2500);
         when(repository.isSoldOut("E1")).thenReturn(false);
-        when(gateway.processPayment("C1", 7500L)).thenReturn("TX-1");
+        when(gateway.processPayment("C1", 7125L)).thenReturn("TX-1");
 
         BookingResult result = manager.book(request);
 
         assertEquals(new BookingResult(SUCCESS, "TX-1"), result);
-        Booking expected = new Booking("C1", "E1", 3, 7500L, "TX-1");
+        Booking expected = new Booking("C1", "E1", 3, 7125L, "TX-1");
         InOrder order = inOrder(repository, gateway, notifications);
         order.verify(repository).isSoldOut("E1");
-        order.verify(gateway).processPayment("C1", 7500L);
+        order.verify(gateway).processPayment("C1", 7125L);
         order.verify(repository).saveBooking(expected);
         order.verify(notifications).sendConfirmation(expected);
         verifyNoMoreInteractions(repository, gateway, notifications);
@@ -82,11 +82,11 @@ class BookingManagerTest {
     @Test
     void failedPaymentDoesNotSaveOrNotify() throws PaymentException {
         when(repository.isSoldOut("E1")).thenReturn(false);
-        when(gateway.processPayment("C1", 7500L)).thenThrow(new PaymentException("Declined"));
+        when(gateway.processPayment("C1", 7125L)).thenThrow(new PaymentException("Declined"));
         assertEquals(new BookingResult(PAYMENT_FAILED, null),
                 manager.book(new BookingRequest("C1", "E1", 3, 2500)));
         verify(repository).isSoldOut("E1");
-        verify(gateway).processPayment("C1", 7500L);
+        verify(gateway).processPayment("C1", 7125L);
         verifyNoMoreInteractions(repository, gateway);
         verifyNoInteractions(notifications);
     }
@@ -96,11 +96,11 @@ class BookingManagerTest {
     @ValueSource(strings = {"  "})
     void missingTransactionIdIsPaymentFailure(String transactionId) throws PaymentException {
         when(repository.isSoldOut("E1")).thenReturn(false);
-        when(gateway.processPayment("C1", 100L)).thenReturn(transactionId);
+        when(gateway.processPayment("C1", 95L)).thenReturn(transactionId);
         assertEquals(new BookingResult(PAYMENT_FAILED, null),
                 manager.book(new BookingRequest("C1", "E1", 1, 100)));
         verify(repository).isSoldOut("E1");
-        verify(gateway).processPayment("C1", 100L);
+        verify(gateway).processPayment("C1", 95L);
         verifyNoMoreInteractions(repository, gateway);
         verifyNoInteractions(notifications);
     }
@@ -123,6 +123,24 @@ class BookingManagerTest {
 
     static Stream<Arguments> validQuantityBoundaries() {
         return Stream.of(Arguments.of(1, 1, 1L),
-                        Arguments.of(5, Integer.MAX_VALUE, 10737418235L));
+                        Arguments.of(5, Integer.MAX_VALUE, 10200547324L));
+    }
+
+    @Test
+    void passesDiscountedAndRoundedAmountToPaymentGateway() throws PaymentException {
+        BookingRequest request = new BookingRequest("C1", "E1", 1, 505,
+                CustomerType.NEW, 0, true);
+        when(repository.isSoldOut("E1")).thenReturn(false);
+        when(gateway.processPayment("C1", 470L)).thenReturn("TX-D");
+
+        assertEquals(new BookingResult(SUCCESS, "TX-D"), manager.book(request));
+
+        Booking expected = new Booking("C1", "E1", 1, 470L, "TX-D");
+        InOrder order = inOrder(repository, gateway, notifications);
+        order.verify(repository).isSoldOut("E1");
+        order.verify(gateway).processPayment("C1", 470L);
+        order.verify(repository).saveBooking(expected);
+        order.verify(notifications).sendConfirmation(expected);
+        verifyNoMoreInteractions(repository, gateway, notifications);
     }
 }
