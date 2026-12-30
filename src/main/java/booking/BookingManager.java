@@ -16,7 +16,7 @@ public class BookingManager {
 
     public BookingResult book(BookingRequest request) {
         repository.isSoldOut(request.eventId());
-        long amount = (long) request.ticketQuantity() * request.pricePerTicketInCents();
+        long amount = totalAmount(request);
         try {
             String transaction = paymentGateway.processPayment(request.customerId(), amount);
             Booking booking = new Booking(request.customerId(), request.eventId(),
@@ -27,5 +27,9 @@ public class BookingManager {
         } catch (PaymentException ex) {
             return BookingResult.failure(BookingResult.Status.PAYMENT_FAILED);
         }
+    }
+
+    private long totalAmount(BookingRequest request) {
+        return (long) request.ticketQuantity() * request.pricePerTicketInCents();
     }
 }
