@@ -15,6 +15,17 @@ public class BookingManager {
     }
 
     public BookingResult book(BookingRequest request) {
-        throw new UnsupportedOperationException("Booking behavior not implemented yet");
+        repository.isSoldOut(request.eventId());
+        long amount = (long) request.ticketQuantity() * request.pricePerTicketInCents();
+        try {
+            String transaction = paymentGateway.processPayment(request.customerId(), amount);
+            Booking booking = new Booking(request.customerId(), request.eventId(),
+                    request.ticketQuantity(), amount, transaction);
+            repository.saveBooking(booking);
+            notifications.sendConfirmation(booking);
+            return BookingResult.success(transaction);
+        } catch (PaymentException ex) {
+            return BookingResult.failure(BookingResult.Status.PAYMENT_FAILED);
+        }
     }
 }
