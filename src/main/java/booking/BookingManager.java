@@ -15,10 +15,7 @@ public class BookingManager {
     }
 
     public BookingResult book(BookingRequest request) {
-        if (request == null || request.customerId() == null || request.customerId().isBlank()
-                || request.eventId() == null || request.eventId().isBlank()
-                || request.ticketQuantity() < 1 || request.ticketQuantity() > 5
-                || request.pricePerTicketInCents() <= 0) {
+        if (!isValid(request)) {
             return BookingResult.failure(BookingResult.Status.INVALID_REQUEST);
         }
         repository.isSoldOut(request.eventId());
@@ -33,6 +30,13 @@ public class BookingManager {
         } catch (PaymentException ex) {
             return BookingResult.failure(BookingResult.Status.PAYMENT_FAILED);
         }
+    }
+
+    private boolean isValid(BookingRequest request) {
+        return request != null && request.customerId() != null && !request.customerId().isBlank()
+                && request.eventId() != null && !request.eventId().isBlank()
+                && request.ticketQuantity() >= 1 && request.ticketQuantity() <= 5
+                && request.pricePerTicketInCents() > 0;
     }
 
     private long totalAmount(BookingRequest request) {
