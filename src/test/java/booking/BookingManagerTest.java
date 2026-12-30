@@ -2,6 +2,10 @@ package booking;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import java.util.stream.Stream;
 import org.mockito.InOrder;
 
 import static booking.BookingResult.Status.*;
@@ -38,5 +42,28 @@ class BookingManagerTest {
         order.verify(repository).saveBooking(expected);
         order.verify(notifications).sendConfirmation(expected);
         verifyNoMoreInteractions(repository, gateway, notifications);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidRequests")
+    void invalidRequestUsesNoDependency(String label, BookingRequest request) {
+        assertEquals(new BookingResult(INVALID_REQUEST, null), manager.book(request));
+        verifyNoInteractions(repository, gateway, notifications);
+    }
+
+    static Stream<Arguments> invalidRequests() {
+        return Stream.of(
+            Arguments.of("null request", null),
+            Arguments.of("null customer", new BookingRequest(null, "E1", 1, 100)),
+            Arguments.of("empty customer", new BookingRequest("", "E1", 1, 100)),
+            Arguments.of("blank customer", new BookingRequest("  ", "E1", 1, 100)),
+            Arguments.of("null event", new BookingRequest("C1", null, 1, 100)),
+            Arguments.of("empty event", new BookingRequest("C1", "", 1, 100)),
+            Arguments.of("blank event", new BookingRequest("C1", "  ", 1, 100)),
+            Arguments.of("quantity below 1", new BookingRequest("C1", "E1", 0, 100)),
+            Arguments.of("quantity above 5", new BookingRequest("C1", "E1", 6, 100)),
+            Arguments.of("zero price", new BookingRequest("C1", "E1", 1, 0)),
+            Arguments.of("negative price", new BookingRequest("C1", "E1", 1, -1))
+        );
     }
 }
