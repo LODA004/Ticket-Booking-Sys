@@ -15,6 +15,12 @@ public class BookingManager {
     }
 
     public BookingResult book(BookingRequest request) {
+        if (request == null || request.customerId() == null || request.customerId().isBlank()
+                || request.eventId() == null || request.eventId().isBlank()
+                || request.ticketQuantity() < 1 || request.ticketQuantity() > 5
+                || request.pricePerTicketInCents() <= 0) {
+            return BookingResult.failure(BookingResult.Status.INVALID_REQUEST);
+        }
         repository.isSoldOut(request.eventId());
         long amount = totalAmount(request);
         try {
