@@ -33,6 +33,10 @@ The subtotal and final charged amount remain in cents. Integer division discards
 ## Repository and submission
 The history in this reference repository records actual development steps by an assistant. It is not evidence of contribution by a named student. The group must review and run the tests, make meaningful commits under their own GitHub accounts, fill the contribution matrix and declarations honestly, and publish the same repository for both milestones. Use the instructor-provided starter and templates if required.
 
+## Contributor Notes
+
+Updated project documentation.
+
 Milestone 1 remains available in the `milestone-1` tag. The cumulative report contains the design, observed reference TDD evidence and AI-use log. To create a Moodle repository bundle from the final checked commit:
 
 ```sh
